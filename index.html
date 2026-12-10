@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Minimarket La38 - Gestión de Negocio</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fuente Inter y JetBrains Mono -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <!-- Iconos Lucide -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- SheetJS para Excel -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <!-- jsPDF para exportar PDF en Cierre de Caja -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- Firebase Compat SDK para sincronización en tiempo real -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --bg-main: #0d1015;
+      --bg-card: #161b24;
+      --bg-input: #0f131a;
+      --border-main: #232a38;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+    }
+    html.light-theme {
+      --bg-main: #f3f4f6;
+      --bg-card: #ffffff;
+      --bg-input: #f9fafb;
+      --border-main: #e5e7eb;
+      --text-main: #111827;
+      --text-muted: #6b7280;
+    }
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: contain;
+    }
+    .app-card {
+      background-color: var(--bg-card);
+      border-color: var(--border-main);
+    }
+    .app-input {
+      background-color: var(--bg-input);
+      border-color: var(--border-main);
+      color: var(--text-main);
+    }
+    .accent-bg { background-color: var(--accent); }
+    .accent-text { color: var(--accent); }
+    .accent-border { border-color: var(--accent); }
+    .accent-soft-bg { background-color: var(--accent-soft); }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col select-none">
+
+  <!-- ==================== HEADER SUPERIOR ==================== -->
+  <header class="sticky top-0 z-30 app-card/95 backdrop-blur-md border-b px-3 py-2.5">
+    <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+      <!-- Logo Market 38 + Estado Nube -->
+      <div class="flex items-center gap-1.5 font-mono font-bold text-lg tracking-tight shrink-0">
+        <span class="text-white light-theme:text-gray-900">Market</span><span class="text-amber-400">38</span>
+        <span id="cloudStatusDot" title="Modo local (sin nube)" class="w-2 h-2 rounded-full bg-gray-500"></span>
+      </div>
+
+      <!-- Widget Tasa BCV editable -->
+      <button onclick="openRateModal()" class="flex items-center gap-1.5 bg-[#191f2b] hover:bg-[#202736] border border-[#2a3344] rounded-full px-3 py-1 transition active:scale-95">
+        <span class="text-xs text-gray-400 font-mono">1 USD =</span>
+        <span id="headerRate" class="text-sm font-bold text-amber-400 font-mono">940</span>
+        <span class="text-xs text-gray-400 font-mono">Bs</span>
+        <span class="bg-amber-400 text-black text-[10px] font-extrabold px-1.5 py-0.5 rounded ml-0.5">BCV</span>
+      </button>
+
+      <!-- Botones derecha: Inventario Privado, Ajustes, Clientes, Carrito -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button onclick="switchTab('privado')" title="Inventario Privado y Costos" class="p-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/30 transition active:scale-95">
+          <i data-lucide="lock" class="w-4 h-4"></i>
+        </button>
+        <button onclick="openSettingsModal()" title="Ajustes" class="p-2 rounded-xl bg-[#1c222e] hover:bg-[#252d3d] text-gray-300 border border-[#2a3344] transition active:scale-95">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+        <button onclick="switchTab('clientes')" title="Clientes" class="p-2 rounded-xl accent-soft-bg accent-text border accent-border/30 transition active:scale-95">
+          <i data-lucide="users" class="w-4 h-4"></i>
+        </button>
+        <button onclick="openCartModal()" title="Carrito de Venta" class="relative p-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-black font-bold transition active:scale-95 shadow-lg shadow-emerald-500/20">
+          <i data-lucide="shopping-cart" class="w-4 h-4 stroke-[2.5]"></i>
+          <span id="cartBadge" class="absolute -top-1.5 -right-1.5 bg-black text-white border border-gray-700 text-[10px] font-mono font-bold w-5 h-5 rounded-full flex items-center justify-center">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== CONTENIDO PRINCIPAL ==================== -->
+  <main class="flex-1 max-w-3xl w-full mx-auto pb-44">
+
+    <!-- VISTA 1: INVENTARIO (MOSTRADOR LIMPIO) -->
+    <section id="view-inventario" class="block">
+      <!-- Buscador + Ordenar -->
+      <div class="px-3 pt-3 pb-2 flex items-center gap-2">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input id="searchInput" type="text" oninput="renderProducts()" placeholder="Buscar producto..."
+            class="w-full app-card border focus:border-blue-500 rounded-xl pl-10 pr-8 py-2.5 text-sm outline-none transition" />
+          <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <button onclick="toggleSort()" class="flex items-center gap-1.5 app-card border rounded-xl px-3 py-2.5 text-xs font-medium shrink-0 transition active:scale-95">
+          <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-gray-400"></i>
+          <span id="sortLabel">Ordenar</span>
+        </button>
+      </div>
+
+      <!-- Filtro activo por categoría -->
+      <div id="activeFilterBanner" class="hidden px-3 pb-1.5">
+        <div class="inline-flex items-center gap-2 accent-soft-bg border accent-border/40 accent-text text-xs px-3 py-1 rounded-full">
+          <span>Categoría: <strong id="activeFilterName">Todas</strong></span>
+          <button onclick="clearSearch()" class="hover:opacity-75"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+        </div>
+      </div>
+
+      <!-- Fila de píldoras: Contador, CSV, Excel, Importar, + Agregar -->
+      <div class="px-3 py-1.5 flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar">
+        <span id="pillProductCount" class="app-card border text-gray-400 font-mono text-xs px-3 py-1.5 rounded-full shrink-0">
+          0 productos
+        </span>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="exportCSV()" class="app-card border font-mono text-xs px-2.5 py-1.5 rounded-full transition active:scale-95">
+            ↓ CSV
+          </button>
+          <button onclick="exportExcel()" class="bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-400 font-mono text-xs px-2.5 py-1.5 rounded-full transition active:scale-95">
+            ↓ Excel
+          </button>
+          <label class="cursor-pointer bg-blue-950/60 hover:bg-blue-900/60 border border-blue-500/40 text-blue-400 font-mono text-xs px-2.5 py-1.5 rounded-full transition active:scale-95">
+            ↑ Importar
+            <input type="file" accept=".csv,.xlsx,.xls,.json" class="hidden" onchange="handleImport(event)" />
+          </label>
+          <button onclick="openProductModal()" class="accent-bg text-white font-semibold text-xs px-3 py-1.5 rounded-full shadow-md transition active:scale-95">
+            + Agregar
+          </button>
+        </div>
+      </div>
+
+      <!-- Barra de resumen de ventas HOY -->
+      <div class="mt-1.5 px-3 py-2 bg-[#131720] border-y border-[#1f2633] flex items-center justify-between">
+        <div class="flex items-center gap-4">
+          <span class="text-[11px] font-bold tracking-wider text-gray-400 uppercase">HOY</span>
+          <span id="todaySalesAmount" class="font-mono font-bold text-sm text-emerald-400">$0.00</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="todaySalesCount" class="text-xs text-gray-400">0 ventas</span>
+          <button onclick="switchTab('facturas')" class="app-card border text-gray-300 text-xs px-3 py-1 rounded-full transition">
+            Ver →
+          </button>
+        </div>
+      </div>
+
+      <!-- Encabezados de tabla (Mostrador limpio sin precios) -->
+      <div class="grid grid-cols-12 px-3 py-2 text-[11px] font-bold tracking-wider text-gray-400 uppercase border-b border-[#1f2633]">
+        <div class="col-span-8">PRODUCTO</div>
+        <div class="col-span-2 text-right pr-2">STOCK</div>
+        <div class="col-span-2 text-center">VENDER</div>
+      </div>
+
+      <!-- Lista de productos -->
+      <div id="productList" class="divide-y divide-[#1b212c]"></div>
+    </section>
+
+    <!-- VISTA PRIVADA: INVENTARIO DETALLADO, COSTOS Y MÁRGENES -->
+    <section id="view-privado" class="hidden px-3 pt-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-amber-400 text-sm">🔒</span>
+            <h2 class="text-lg font-bold">Inventario Privado</h2>
+          </div>
+          <p class="text-xs text-gray-400">Costos, precios de venta, tasas y margen de ganancia</p>
+        </div>
+        <button onclick="openProductModal()" class="accent-bg text-white text-xs font-semibold px-3 py-2 rounded-xl">
+          + Producto
+        </button>
+      </div>
+
+      <div class="relative">
+        <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+        <input id="privateSearchInput" type="text" oninput="renderPrivateInventory()" placeholder="Buscar en inventario privado..."
+          class="w-full app-card border focus:border-amber-400 rounded-xl pl-10 pr-3 py-2.5 text-sm outline-none transition" />
+      </div>
+
+      <div id="privateInventoryList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- VISTA 2: FACTURAS -->
+    <section id="view-facturas" class="hidden px-3 pt-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold">Historial de Facturas</h2>
+          <p class="text-xs text-gray-400">Comprobantes emitidos y métodos de pago</p>
+        </div>
+        <select id="invoiceFilterSelect" onchange="renderInvoices()" class="app-card border text-xs rounded-xl px-2.5 py-1.5 outline-none">
+          <option value="today">Hoy</option>
+          <option value="all">Todas</option>
+        </select>
+      </div>
+      <div id="invoicesList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- VISTA 3: CLIENTES -->
+    <section id="view-clientes" class="hidden px-3 pt-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold">Clientes y Cuentas</h2>
+          <p class="text-xs text-gray-400">Clientes frecuentes y saldos pendientes (fiados)</p>
+        </div>
+        <button onclick="openNewClientModal()" class="accent-bg text-white text-xs font-semibold px-3 py-1.5 rounded-xl">
+          + Cliente
+        </button>
+      </div>
+      <div id="clientsList" class="space-y-2.5"></div>
+    </section>
+
+  </main>
+
+  <!-- ==================== BOTÓN FLOTANTE DE VENTA RÁPIDA ==================== -->
+  <button onclick="openCartModal()" class="fixed right-4 bottom-36 z-30 flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-4 py-3 rounded-full shadow-2xl shadow-emerald-500/30 border-2 border-[#0d1015] transition active:scale-95">
+    <i data-lucide="shopping-cart" class="w-5 h-5 stroke-[2.5]"></i>
+    <span class="text-xs font-extrabold tracking-tight">VENDER</span>
+    <span id="fabCartCount" class="bg-black text-white font-mono text-xs px-2 py-0.5 rounded-full">0</span>
+  </button>
+
+  <!-- ==================== BARRA INFERIOR FIJA (TOTALES + NAVEGACIÓN) ==================== -->
+  <div class="fixed bottom-0 inset-x-0 z-30 app-card/95 backdrop-blur-md border-t">
+    <!-- Resumen Total del Inventario -->
+    <div class="max-w-3xl mx-auto px-4 py-2 border-b border-[#1d2432] flex items-center justify-between text-xs">
+      <div>
+        <div class="text-[10px] text-gray-400 font-bold tracking-wider uppercase">PRODUCTOS</div>
+        <div id="footerProdCount" class="font-mono font-bold text-sm">0</div>
+      </div>
+      <div class="h-6 w-[1px] bg-[#232a38]"></div>
+      <div>
+        <div class="text-[10px] text-gray-400 font-bold tracking-wider uppercase">VALOR USD</div>
+        <div id="footerValUsd" class="font-mono font-bold text-sm text-emerald-400">$0.00</div>
+      </div>
+      <div class="h-6 w-[1px] bg-[#232a38]"></div>
+      <div class="text-right">
+        <div class="text-[10px] text-gray-400 font-bold tracking-wider uppercase">VALOR BS</div>
+        <div id="footerValBs" class="font-mono font-bold text-sm text-amber-400">Bs 0,00</div>
+      </div>
+    </div>
+
+    <!-- Navegación Inferior -->
+    <nav class="max-w-3xl mx-auto px-2 py-1.5 grid grid-cols-5 items-center text-center">
+      <button onclick="switchTab('inventario')" id="nav-inventario" class="nav-btn flex flex-col items-center justify-center py-1 accent-text">
+        <i data-lucide="package" class="w-5 h-5 mb-0.5"></i>
+        <span class="text-[11px] font-medium">Inventario</span>
+      </button>
+
+      <button onclick="switchTab('facturas')" id="nav-facturas" class="nav-btn flex flex-col items-center justify-center py-1 text-gray-400 hover:text-gray-200">
+        <i data-lucide="receipt" class="w-5 h-5 mb-0.5"></i>
+        <span class="text-[11px] font-medium">Facturas</span>
+      </button>
+
+      <!-- Botón central flotante "+ Nuevo" -->
+      <div class="flex flex-col items-center justify-center -mt-4">
+        <button onclick="openProductModal()" class="w-12 h-12 rounded-full accent-bg text-white flex items-center justify-center shadow-lg border-2 border-[#10141c] transition active:scale-90">
+          <i data-lucide="plus" class="w-6 h-6 stroke-[2.5]"></i>
+        </button>
+        <span class="text-[11px] font-medium accent-text mt-0.5">Nuevo</span>
+      </div>
+
+      <!-- Cats. -->
+      <button onclick="openCategoriesSheet()" id="nav-categorias" class="nav-btn flex flex-col items-center justify-center py-1 text-gray-400 hover:text-gray-200">
+        <i data-lucide="tag" class="w-5 h-5 mb-0.5"></i>
+        <span class="text-[11px] font-medium">Cats.</span>
+      </button>
+
+      <!-- Caja -->
+      <button onclick="openCashCloseSheet()" id="nav-caja" class="nav-btn flex flex-col items-center justify-center py-1 text-gray-400 hover:text-gray-200">
+        <i data-lucide="wallet" class="w-5 h-5 mb-0.5"></i>
+        <span class="text-[11px] font-medium">Caja</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- =================== MODALES / SHEETS DE LA APLICACIÓN =================== -->
+  <!-- ========================================================================= -->
+
+  <!-- MODAL: TASA BCV -->
+  <div id="rateModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="app-card border rounded-2xl w-full max-w-xs p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">Tasa de Cambio BCV</h3>
+        <button onclick="closeModal('rateModal')" class="text-gray-400 hover:text-white p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div>
+        <label class="text-xs text-gray-400 block mb-1">Valor de 1 USD en Bolívares (Bs)</label>
+        <input id="rateInput" type="number" step="0.01" min="0.01" placeholder="940"
+          class="w-full app-input border border-amber-400/40 rounded-xl px-3 py-2.5 text-lg font-mono font-bold text-amber-400 outline-none" />
+      </div>
+      <div class="flex gap-2">
+        <button onclick="closeModal('rateModal')" class="flex-1 bg-[#1f2633] text-gray-300 text-xs py-2.5 rounded-xl">Cancelar</button>
+        <button onclick="saveRate()" class="flex-1 bg-amber-400 text-black font-bold text-xs py-2.5 rounded-xl">Guardar Tasa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. SHEET: CATEGORÍAS -->
+  <div id="categoriesSheet" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-end justify-center">
+    <div class="app-card border-t rounded-t-3xl w-full max-w-xl h-[88vh] flex flex-col p-4 shadow-2xl">
+      <div class="flex items-center justify-between pb-3 border-b border-[#232a38]">
+        <div class="flex items-center gap-2">
+          <span class="text-base">🏷️</span>
+          <h3 class="text-base font-bold">Categorías</h3>
+        </div>
+        <button onclick="closeModal('categoriesSheet')" class="text-gray-400 hover:text-white p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="categoriesSheetList" class="flex-1 overflow-y-auto space-y-2 py-3 pr-1 no-scrollbar"></div>
+
+      <button onclick="openNewCategoryModal()" class="w-full accent-bg text-white font-semibold py-3 rounded-xl text-sm shadow-lg transition active:scale-95">
+        + Nueva categoría
+      </button>
+    </div>
+  </div>
+
+  <!-- Sub-modal para crear/editar categoría -->
+  <div id="editCategoryModal" class="fixed inset-0 z-[60] hidden bg-black/80 flex items-center justify-center p-4">
+    <div class="app-card border rounded-2xl w-full max-w-xs p-4 space-y-3">
+      <h3 id="catModalTitle" class="text-base font-bold">Nueva Categoría</h3>
+      <input type="hidden" id="editCatIndex" />
+      <div class="flex gap-2">
+        <input id="catEmojiInput" type="text" maxlength="4" placeholder="📦" class="w-16 text-center text-xl app-input border rounded-xl py-2 outline-none" />
+        <input id="catNameInput" type="text" placeholder="Nombre (Ej: Charcutería)" class="flex-1 app-input border rounded-xl px-3 py-2 text-sm outline-none" />
+      </div>
+      <div class="flex gap-2">
+        <button id="deleteCatBtn" onclick="deleteCategory()" class="hidden px-3 py-2.5 rounded-xl bg-red-950/60 border border-red-500/40 text-red-400 text-xs font-semibold">Borrar</button>
+        <button onclick="closeModal('editCategoryModal')" class="flex-1 bg-[#1f2633] text-gray-300 text-xs py-2.5 rounded-xl">Cancelar</button>
+        <button onclick="saveCategory()" class="flex-1 accent-bg text-white font-semibold text-xs py-2.5 rounded-xl">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. SHEET: CIERRE DE CAJA -->
+  <div id="cashCloseSheet" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-end justify-center">
+    <div class="app-card border-t rounded-t-3xl w-full max-w-xl h-[90vh] flex flex-col p-4 shadow-2xl">
+      <div class="flex items-center justify-between pb-3">
+        <div class="flex items-ce
