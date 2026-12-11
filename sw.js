@@ -1,4 +1,3 @@
-```javascript
 const CACHE_NAME = 'market38-offline-v4';
 
 const APP_SHELL = [
